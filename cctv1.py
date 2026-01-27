@@ -21,7 +21,7 @@ OFFSETS_FILE = "dvr_offsets.json"
 
 st.set_page_config(page_title="CCTV Time Converter", layout="wide")
 st.title("📼 CCTV ↔ Time Checker by Amardeep ITO")
-st.write("Use a known pair (Actual time vs CCTV time) to calculate the offset, then convert incident times quickly. Save offsets per DVR for reuse.")
+
 
 # Helper functions
 
@@ -48,6 +48,37 @@ def format_timedelta(td: timedelta) -> str:
     return sign + (" ".join(parts) if parts else "0s")
 
 
+def time_selector(label: str, key_prefix: str, default_val: time) -> time:
+    """
+    Custom time selector using dropdowns (selectboxes) for Hour and Minute.
+    This avoids the mobile keyboard popup and allows minute-level precision.
+    """
+    st.write(label)
+    c1, c2 = st.columns(2)
+    
+    # Hours: 00 to 23
+    hours = [f"{h:02d}" for h in range(24)]
+    # Minutes: 00 to 59
+    minutes = [f"{m:02d}" for m in range(60)]
+    
+    with c1:
+        h_sel = st.selectbox(
+            "Hour", 
+            hours, 
+            index=default_val.hour, 
+            key=f"{key_prefix}_hour"
+        )
+    with c2:
+        m_sel = st.selectbox(
+            "Minute", 
+            minutes, 
+            index=default_val.minute, 
+            key=f"{key_prefix}_minute"
+        )
+        
+    return time(int(h_sel), int(m_sel))
+
+
 def load_offsets():
     if not os.path.exists(OFFSETS_FILE):
         return {}
@@ -66,14 +97,10 @@ def save_offsets(obj):
 # --- DVR selection / saved offsets ---
 offsets = load_offsets()
 
-col1, col2 = st.columns([2,1])
-with col1:
-    dvr_name = st.text_input("DVR name (optional, used to save/load offsets)")
-with col2:
-    if offsets:
-        dvr_choice = st.selectbox("Load saved DVR", ["-- none --"] + list(offsets.keys()))
-    else:
-        dvr_choice = "-- none --"
+if offsets:
+    dvr_choice = st.selectbox("Load saved DVR", ["-- none --"] + list(offsets.keys()))
+else:
+    dvr_choice = "-- none --"
 
 if dvr_choice and dvr_choice != "-- none --":
     st.write("**Saved offset details:**")
@@ -113,10 +140,13 @@ def default_time_now_round_min():
 
 with colA:
     ref_actual_date = st.date_input("Actual date (any date)", value=st.session_state.get('ref_actual_date', date.today()), key='ref_actual_date')
-    ref_actual_time = st.time_input("Actual time (any time)", value=st.session_state.get('ref_actual_time', default_time_now_round_min()), key='ref_actual_time')
+    # ref_actual_time = st.time_input("Actual time (any time)", value=st.session_state.get('ref_actual_time', default_time_now_round_min()), key='ref_actual_time')
+    ref_actual_time = time_selector("Actual time", "ref_act", st.session_state.get('ref_actual_time', default_time_now_round_min()))
+
 with colB:
     ref_cctv_date = st.date_input("CCTV date (any date)", value=st.session_state.get('ref_cctv_date', date.today()), key='ref_cctv_date')
-    ref_cctv_time = st.time_input("CCTV time (any time)", value=st.session_state.get('ref_cctv_time', default_time_now_round_min()), key='ref_cctv_time')
+    # ref_cctv_time = st.time_input("CCTV time (any time)", value=st.session_state.get('ref_cctv_time', default_time_now_round_min()), key='ref_cctv_time')
+    ref_cctv_time = time_selector("CCTV time", "ref_cctv", st.session_state.get('ref_cctv_time', default_time_now_round_min()))
 
 # Build datetimes
 try:
@@ -154,17 +184,7 @@ if manual_hours != 0.0 or manual_minutes != 0:
     st.info(f"**Using manual offset:** {format_timedelta(offset)}")
 
 # Buttons to save the current offset under DVR name
-if dvr_name:
-    if st.button("Save this offset under DVR name"):
-        offsets = load_offsets()  # reload to avoid race
-        offsets[dvr_name] = {
-            "offset_seconds": int(offset.total_seconds()),
-            "stored_at": datetime.now().isoformat(sep=' ', timespec='seconds'),
-            "actual_sample": format_dt(ref_actual_dt),
-            "cctv_sample": format_dt(ref_cctv_dt)
-        }
-        save_offsets(offsets)
-        st.success(f"Saved offset for '{dvr_name}' ({format_timedelta(offset)})")
+
 
 # Option to delete a saved DVR
 if dvr_choice and dvr_choice != "-- none --":
@@ -182,7 +202,8 @@ inc_col1, inc_col2 = st.columns(2)
 with inc_col1:
     incident_date = st.date_input("Incident date (any date)", value=st.session_state.get('incident_date', date.today()), key='incident_date')
 with inc_col2:
-    incident_time = st.time_input("Incident time (HH:MM) (any time)", value=st.session_state.get('incident_time', time(0, 0)), key='incident_time')
+    # incident_time = st.time_input("Incident time (HH:MM) (any time)", value=st.session_state.get('incident_time', time(0, 0)), key='incident_time')
+    incident_time = time_selector("Incident time", "inc", st.session_state.get('incident_time', time(0, 0)))
 
 if st.button("Calculate CCTV Time"):
     try:
